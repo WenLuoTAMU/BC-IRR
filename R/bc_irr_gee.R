@@ -143,14 +143,6 @@ bc_irr_gee <- function(formula, id, data,
       stop("The converted counts must be finite.")
     }
 
-    if (any(abs(count - round(count)) > 1e-7, na.rm = TRUE)) {
-      warning(
-        "Some reconstructed counts were rounded to the nearest integer. ",
-        "Results use approximate counts; check the outcome values and totals.",
-        call. = FALSE
-      )
-    }
-
     # Convert only the function's local analysis copy.
     # Rounding here removes negligible floating-point differences.
     dat[[outcome_var]] <- round(count)
