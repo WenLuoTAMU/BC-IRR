@@ -6,20 +6,24 @@ Authors@R: c(
            family = "Li", 
            role = c("aut", "cre"), 
            email = "cliattx@tamu.edu"),
-   person(given = "Wen",
+    person(given = "Lu",
+           family = "Chen",
+           role = "aut",
+           email = "lu.chen@tamu.edu"),
+    person(given = "Wen",
            family = "Luo",
-           role = "ctb",
+           role = "aut",
            email = "wluo@tamu.edu"),
     person(given = "Eunkyeng",
            family = "Baek",
-           role = "ctb",
+           role = "aut",
            email = "baek@tamu.edu"),
     person(given = "Haoran",
            family = "Li",
-           role = "ctb",
-           email = "haoranli@umn.edu")        
+           role = "aut",
+           email = "haoranli@umn.edu")
            )
-Description: Provides functions to estimate between-case incidence rate ratios (IRR) using Generalized Estimating Equations (GEE). Designed specifically for across-participants multiple baseline single-case experimental designs (SCED) with small sample sizes, implementing corrections such as the Kauermann-Carroll method. Includes the 'OtaDuPaul2002' and 'Zhu2026' datasets for demonstration.
+Description: Provides functions to estimate between-case incidence rate ratios (IRR) using Generalized Estimating Equations (GEE). Designed specifically for across-participants multiple baseline single-case experimental designs (SCED) with small sample sizes, implementing the Kauermann-Carroll and Mancl-DeRouen corrections. Includes the 'OtaDuPaul2002', 'Dufrene2012', 'Zhu2026', and 'Zhu2026Proportion' datasets to demonstrate count, rate, percentage, and proportion outcomes, respectively.
 License: GPL-2
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
@@ -33,6 +37,7 @@ Imports:
     rlang,
     tibble,
     utils
+Remotes: url::https://cran.r-project.org/src/contrib/Archive/geesmv/geesmv_1.3.tar.gz
 Depends: 
     R (>= 3.5)
 LazyData: true
