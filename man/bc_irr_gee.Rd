@@ -8,12 +8,13 @@ bc_irr_gee(
   formula,
   id,
   data,
-  se_method = c("kc", "md"),
+  se_method = NULL,
   delay = NULL,
   family = poisson,
   corstr = "independence",
   total_var = NULL,
-  outcome_type = "count"
+  outcome_type = "count",
+  duration_var = NULL
 )
 }
 \arguments{
@@ -25,8 +26,8 @@ bc_irr_gee(
 
 \item{se_method}{Method for standard error calculation: "kc"
 (Kauermann & Carroll) or "md" (Mancl & DeRouen).
-Defaults to "kc". For proportion or percentage outcomes,
-specify se_method = "md".}
+Defaults to "kc" for count and rate outcomes and "md" for
+percentage and proportion outcomes.}
 
 \item{delay}{Integer. The delay parameter. If NULL (default), it is automatically calculated based on the shortest treatment duration.}
 
@@ -34,14 +35,16 @@ specify se_method = "md".}
 
 \item{corstr}{Character string specifying the correlation structure. Defaults to "independence".}
 
-\item{total_var}{Column name containing total trials or intervals.
-Required for proportion and percentage outcomes.
-Ignored when outcome_type = "count".}
+\item{total_var}{Column name containing the total number of trials
+or intervals. Required for percentage and proportion outcomes.}
 
-\item{outcome_type}{Type of outcome: "count" for frequencies or rates,
-"percentage" for percentages (0–100), or "proportion" for
-proportions (0–1). Defaults to "count".
-Percentage and proportion outcomes require total_var.}
+\item{outcome_type}{Type of outcome: "count" for frequencies,
+"rate" for rates, "percentage" for percentages (0–100), or
+"proportion" for proportions (0–1). Defaults to "count".}
+
+\item{duration_var}{Column name containing the observation session
+duration, using the same time unit as the rate. Required for
+rate outcomes.}
 }
 \value{
 A \code{bcirr} object containing the GEE model, log BC-IRR table,
