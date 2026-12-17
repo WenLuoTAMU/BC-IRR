@@ -5,18 +5,19 @@
 #' @param data A data frame containing the variables.
 #' @param se_method Method for standard error calculation: "kc"
 #'   (Kauermann & Carroll) or "md" (Mancl & DeRouen).
-#'   Defaults to "kc". For proportion or percentage outcomes,
-#'   specify se_method = "md".
+#'   Defaults to "kc" for count and rate outcomes and "md" for
+#'   percentage and proportion outcomes.
 #' @param delay Integer. The delay parameter. If NULL (default), it is automatically calculated based on the shortest treatment duration.
 #' @param family The error distribution and link function. Defaults to poisson.
 #' @param corstr Character string specifying the correlation structure. Defaults to "independence".
-#' @param total_var Column name containing total trials or intervals.
-#'   Required for proportion and percentage outcomes.
-#'   Ignored when outcome_type = "count".
-#' @param outcome_type Type of outcome: "count" for frequencies or rates,
-#'   "percentage" for percentages (0–100), or "proportion" for
-#'   proportions (0–1). Defaults to "count".
-#'   Percentage and proportion outcomes require total_var.
+#' @param total_var Column name containing the total number of trials
+#'   or intervals. Required for percentage and proportion outcomes.
+#' @param duration_var Column name containing the observation session
+#'   duration, using the same time unit as the rate. Required for
+#'   rate outcomes.
+#' @param outcome_type Type of outcome: "count" for frequencies,
+#'   "rate" for rates, "percentage" for percentages (0–100), or
+#'   "proportion" for proportions (0–1). Defaults to "count".
 #'
 #' @return A `bcirr` object containing the GEE model, log BC-IRR table,
 #'   BC-IRR table, delay used, and the processed data. The processed data
@@ -29,33 +30,56 @@
 #' @import gee
 #' @export
 bc_irr_gee <- function(formula, id, data,
-                       se_method = c("kc", "md"),
+                       se_method = NULL,
                        delay = NULL,
                        family = poisson,
                        corstr = "independence",
                        total_var = NULL,
-                       outcome_type = "count") {
+                       outcome_type = "count",
+                       duration_var = NULL) {
 
-  se_method <- match.arg(se_method)
   outcome_type <- match.arg(
     outcome_type,
-    choices = c("count", "proportion", "percentage")
+    choices = c("count", "rate", "proportion", "percentage")
   )
 
-  if (outcome_type == "count") {
-    total_var <- NULL
+  # Select the default standard error method.
+  if (is.null(se_method)) {
+    se_method <- if (outcome_type %in% c("count", "rate")) {
+      "kc"
+    } else {
+      "md"
+    }
   }
 
-  if (outcome_type != "count" && is.null(total_var)) {
+  se_method <- match.arg(se_method, c("kc", "md"))
+
+  # Check required variables.
+  if (outcome_type == "rate" && is.null(duration_var)) {
+    stop("duration_var is required for rate outcomes.")
+  }
+
+  if (outcome_type %in% c("proportion", "percentage") &&
+      is.null(total_var)) {
     stop("total_var is required for proportion or percentage outcomes.")
   }
+
+  # Identify the exposure variable.
+  exposure_var <- switch(
+    outcome_type,
+    count = NULL,
+    rate = duration_var,
+    proportion = total_var,
+    percentage = total_var
+  )
+
   dat <- as.data.frame(data)
 
   if (!id %in% names(dat)) stop(paste("ID variable", id, "not found."))
 
   # 1. Parse Formula ------------------------------
   vars <- all.vars(formula)
-  needed_vars <- unique(c(vars, id, total_var))
+  needed_vars <- unique(c(vars, id, exposure_var))
 
   if (!all(needed_vars %in% names(dat))) {
     stop("Some variables in the formula or the ID variable were not found in the data.")
@@ -65,7 +89,7 @@ bc_irr_gee <- function(formula, id, data,
   dat <- dat[, needed_vars, drop = FALSE]
 
   outcome_var <- vars[1]
-  predictors <- setdiff(vars[-1], total_var)
+  predictors <- setdiff(vars[-1], exposure_var)
   phase_var <- NULL
   time_var <- NULL
 
@@ -80,24 +104,21 @@ bc_irr_gee <- function(formula, id, data,
     }
   }
 
-  if (!is.null(total_var)) {
-    if (total_var %in% c(vars, id)) {
-      stop("Total must be a separate column, supplied through total_var.")
+  if (!is.null(exposure_var)) {
+    if (exposure_var %in% c(vars, id)) {
+      stop("The exposure variable must be a separate column.")
     }
 
-    proportion <- dat[[outcome_var]]
-    total <- dat[[total_var]]
+    outcome_value <- dat[[outcome_var]]
+    exposure <- dat[[exposure_var]]
 
-    # Convert numeric text, such as "0.6" or "60", to numbers.
-    if (is.character(proportion) || is.factor(proportion)) {
-      text_values <- trimws(as.character(proportion))
+    # Convert numeric text to numbers.
+    if (is.character(outcome_value) || is.factor(outcome_value)) {
+      text_values <- trimws(as.character(outcome_value))
       text_values[text_values == ""] <- NA_character_
 
       if (any(grepl("%", text_values), na.rm = TRUE)) {
-        stop(
-          "Enter numbers without a % sign: use 0.6 in Proportion mode ",
-          "or 60 in Percentage mode."
-        )
+        stop("Enter numeric outcome values without a % sign.")
       }
 
       numeric_values <- suppressWarnings(as.numeric(text_values))
@@ -106,20 +127,27 @@ bc_irr_gee <- function(formula, id, data,
         stop("Outcome values must be numeric. Leave missing outcomes blank.")
       }
 
-      proportion <- numeric_values
+      outcome_value <- numeric_values
     }
 
-    # Check the range according to the selected format.
-    upper_limit <- if (outcome_type == "percentage") 100 else 1
+    # Check the outcome range.
+    upper_limit <- switch(
+      outcome_type,
+      percentage = 100,
+      proportion = 1,
+      rate = Inf
+    )
 
-    if (!is.numeric(proportion) ||
-        any(!is.na(proportion) &
-            (!is.finite(proportion) |
-             proportion < 0 |
-             proportion > upper_limit))) {
+    if (!is.numeric(outcome_value) ||
+        any(!is.na(outcome_value) &
+            (!is.finite(outcome_value) |
+             outcome_value < 0 |
+             outcome_value > upper_limit))) {
       stop(
         if (outcome_type == "percentage") {
           "Percentage outcome requires values from 0 to 100, such as 60."
+        } else if (outcome_type == "rate") {
+          "Rate values must be finite and nonnegative."
         } else {
           "Proportion outcome requires values from 0 to 1, such as 0.6."
         }
@@ -128,23 +156,32 @@ bc_irr_gee <- function(formula, id, data,
 
     # Convert percentages to proportions.
     if (outcome_type == "percentage") {
-      proportion <- proportion / 100
+      outcome_value <- outcome_value / 100
     }
 
-    if (!is.numeric(total) ||
-        any(!is.na(total) &
-            (!is.finite(total) | total <= 0 | total != floor(total)))) {
-      stop("Total must contain positive whole numbers or missing values.")
+    # Check observation session duration or total.
+    is_rate <- outcome_type == "rate"
+
+    if (!is.numeric(exposure) ||
+        any(!is.na(exposure) & (!is.finite(exposure) | exposure <= 0)) ||
+        (!is_rate && any(exposure != floor(exposure), na.rm = TRUE))) {
+      stop(
+        if (is_rate) {
+          "Enter a positive, finite observation session duration."
+        } else {
+          "Enter a positive whole number for the total."
+        }
+      )
     }
 
-    count <- proportion * total
+    # Reconstruct counts.
+    count <- outcome_value * exposure
 
     if (any(!is.na(count) & !is.finite(count))) {
       stop("The converted counts must be finite.")
     }
 
-    # Convert only the function's local analysis copy.
-    # Rounding here removes negligible floating-point differences.
+    # Round reconstructed counts to the nearest integer.
     dat[[outcome_var]] <- round(count)
   }
 
@@ -229,7 +266,7 @@ bc_irr_gee <- function(formula, id, data,
     }
   }
   if (outcome_type != "count") {
-    offset_term <- call("offset", call("log", as.name(total_var)))
+    offset_term <- call("offset", call("log", as.name(exposure_var)))
     final_formula[[3]] <- call("+", final_formula[[3]], offset_term)
   }
 
